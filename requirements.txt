@@ -1,0 +1,9 @@
+streamlit
+numpy
+pillow
+huggingface_hub
+# CPU-only build: much smaller and lighter on memory than full tensorflow,
+# and Streamlit Community Cloud has no GPU anyway.
+tensorflow-cpu
+# best_model.keras was saved with Keras 3.10.0; older Keras cannot load it.
+keras>=3.10
