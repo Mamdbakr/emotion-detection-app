@@ -93,6 +93,7 @@ def set_source(image):
         st.session_state["source_fp"] = fp
         # A different picture invalidates the old crop box and prediction.
         st.session_state.pop("result", None)
+        st.session_state.pop("result_fp", None)
         st.session_state.pop("cropper", None)
 
 
@@ -142,7 +143,7 @@ with left:
     if pasted is not None and getattr(pasted, "image_data", None) is not None:
         paste_fp = fingerprint(pasted.image_data)
         if st.session_state.get("last_paste_fp") != paste_fp:
-            for k in ["source_image", "source_fp", "result", "cropper"]:
+            for k in ["source_image", "source_fp", "result", "result_fp", "cropper"]:
                 st.session_state.pop(k, None)
             st.session_state["last_paste_fp"] = paste_fp
             st.session_state["source_image"] = pasted.image_data.convert("RGB")
@@ -175,13 +176,23 @@ with left:
         )
         aspect = (1, 1) if ratio_label.startswith("Square") else None
 
+        # The cropper keeps its own frontend state per key. Deriving the key from
+        # the image fingerprint (and the aspect ratio) forces a fresh component
+        # for every new picture, otherwise it keeps returning the previous crop.
+        source_fp = st.session_state.get("source_fp", "none")
+        cropper_key = f"cropper_{gen}_{source_fp[:12]}_{'sq' if aspect else 'free'}"
+
         cropped = st_cropper(
             source_image,
             realtime_update=True,
             box_color="#6366f1",
             aspect_ratio=aspect,
-            key="cropper",
+            key=cropper_key,
         )
+
+        if cropped is None:
+            # Rare, but never predict on a stale crop: fall back to the full image.
+            cropped = source_image
 
         st.caption(
             f"Crop preview — {cropped.size[0]}×{cropped.size[1]} px "
@@ -196,8 +207,8 @@ with left:
             if st.button("Clear", use_container_width=True):
                 # Drop the image, the crop box and the prediction, then retire the
                 # input widgets so the cleared file cannot come straight back.
-                for k in ["source_image", "source_fp", "result", "cropper",
-                          "last_paste_fp"]:
+                for k in ["source_image", "source_fp", "result", "result_fp",
+                          "cropper", "last_paste_fp"]:
                     st.session_state.pop(k, None)
                 st.session_state["input_generation"] = gen + 1
                 st.rerun()
@@ -209,6 +220,9 @@ with left:
                 st.session_state["result"] = {
                     c: float(p) for c, p in zip(CLASSES, predictions)
                 }
+                # Tag the prediction with the image it came from, so a stale
+                # result can never be shown next to a different picture.
+                st.session_state["result_fp"] = st.session_state.get("source_fp")
             except Exception as exc:
                 st.session_state.pop("result", None)
                 st.error(f"Prediction failed: {exc}")
@@ -218,6 +232,10 @@ with right:
     st.subheader("3 · Prediction")
 
     result = st.session_state.get("result")
+    # Only trust a result that belongs to the picture currently loaded.
+    if result and st.session_state.get("result_fp") != st.session_state.get("source_fp"):
+        result = None
+
     if not result:
         st.info("Crop your image, then press **Predict emotion**.")
     else:
