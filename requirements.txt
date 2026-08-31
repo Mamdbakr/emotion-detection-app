@@ -1,7 +1,11 @@
-streamlit
+# st.rerun and use_container_width need a reasonably recent Streamlit.
+streamlit>=1.30
 numpy
 pillow
 huggingface_hub
+# Interactive crop box and clipboard paste button.
+streamlit-cropper>=0.3.1
+streamlit-paste-button>=0.1.2
 # CPU-only build: much smaller and lighter on memory than full tensorflow,
 # and Streamlit Community Cloud has no GPU anyway.
 tensorflow-cpu

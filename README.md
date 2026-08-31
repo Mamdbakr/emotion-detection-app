@@ -16,6 +16,15 @@ Model weights redistributed from the Apache-2.0 licensed release by **Ali Ahmed*
 not train the model. This notice is required by the Apache-2.0 license — please
 keep it.
 
+## Features
+
+- **Upload** an image file, or **paste from the clipboard** (copy an image anywhere,
+  then click the paste button).
+- **Interactive crop box** — drag to frame just the face before predicting. The model
+  was trained on tightly cropped faces, so cropping is the single biggest factor in
+  accuracy. A square (1:1) crop is the default because inference resizes to 380x380.
+- Confidence scores across all 7 classes.
+
 ## Predicted emotions
 
 😠 Angry · 🤢 Disgust · 😨 Fear · 😄 Happy · 😐 Neutral · 😢 Sad · 😲 Surprise

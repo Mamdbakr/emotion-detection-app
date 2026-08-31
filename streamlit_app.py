@@ -1,9 +1,13 @@
+import hashlib
+import io
 import os
 import traceback
 
 import numpy as np
 import streamlit as st
 from PIL import Image
+from streamlit_cropper import st_cropper
+from streamlit_paste_button import paste_image_button
 
 # Global configuration
 # The model repository this app pulls weights from. Override with the
@@ -74,6 +78,22 @@ def preprocess_image(image):
     return np.expand_dims(img_array, axis=0)
 
 
+def fingerprint(image):
+    """Stable id for an image, used to detect a genuinely new source image."""
+    buf = io.BytesIO()
+    image.convert("RGB").save(buf, format="PNG")
+    return hashlib.md5(buf.getvalue()).hexdigest()
+
+
+def set_source(image):
+    """Store a new source image, resetting downstream state only if it changed."""
+    fp = fingerprint(image)
+    if st.session_state.get("source_fp") != fp:
+        st.session_state["source_image"] = image.convert("RGB")
+        st.session_state["source_fp"] = fp
+        st.session_state.pop("result", None)
+
+
 st.title(f"{PROJECT_TITLE} 🎭")
 st.caption(PROJECT_DESCRIPTION)
 
@@ -92,47 +112,97 @@ if model is None:
 
 st.success(f"Model loaded from `{REPO_ID}`.")
 
-st.warning(
-    "For best results, **crop the image to show ONLY the face**. The model was "
-    "trained on tightly cropped facial images and may fail if the face is too "
-    "small or there is too much background."
-)
-
 left, right = st.columns(2)
 
 with left:
     st.subheader("1 · Choose an image")
-    picked = st.file_uploader("Upload a face image", type=["jpg", "jpeg", "png", "webp"])
 
-    image = None
-    if picked is not None:
-        image = Image.open(picked)
-        st.image(image, caption="Input image", use_container_width=True)
+    uploaded = st.file_uploader(
+        "Upload a face image", type=["jpg", "jpeg", "png", "webp", "bmp"]
+    )
+    st.caption("…or paste an image straight from your clipboard:")
+    pasted = paste_image_button(
+        label="📋 Paste from clipboard  (Ctrl+V / Cmd+V to copy first)",
+        errors="ignore",
+    )
 
-    run = st.button("Predict emotion", type="primary", disabled=image is None)
+    if uploaded is not None:
+        try:
+            set_source(Image.open(uploaded))
+        except Exception as exc:
+            st.error(f"Could not read that file: {exc}")
+
+    if pasted is not None and getattr(pasted, "image_data", None) is not None:
+        set_source(pasted.image_data)
+
+    source_image = st.session_state.get("source_image")
+
+    if source_image is None:
+        st.info("Upload a file or paste an image to begin.")
+    else:
+        st.subheader("2 · Crop to the face")
+        st.caption(
+            "Drag the box to frame **only the face**. The model was trained on "
+            "tightly cropped faces and loses accuracy with background in frame."
+        )
+
+        ratio_label = st.selectbox(
+            "Crop shape",
+            ["Square (1:1) — recommended", "Free"],
+            index=0,
+            help="The model resizes input to 380×380, so a square crop avoids stretching.",
+        )
+        aspect = (1, 1) if ratio_label.startswith("Square") else None
+
+        cropped = st_cropper(
+            source_image,
+            realtime_update=True,
+            box_color="#6366f1",
+            aspect_ratio=aspect,
+            key="cropper",
+        )
+
+        st.caption(
+            f"Crop preview — {cropped.size[0]}×{cropped.size[1]} px "
+            "(resized to 380×380 before inference)"
+        )
+        st.image(cropped, width=200)
+
+        c1, c2 = st.columns(2)
+        with c1:
+            run = st.button("Predict emotion", type="primary", use_container_width=True)
+        with c2:
+            if st.button("Clear", use_container_width=True):
+                for k in ["source_image", "source_fp", "result"]:
+                    st.session_state.pop(k, None)
+                st.rerun()
+
+        if run:
+            try:
+                with st.spinner("Running inference…"):
+                    predictions = model.predict(preprocess_image(cropped), verbose=0)[0]
+                st.session_state["result"] = {
+                    c: float(p) for c, p in zip(CLASSES, predictions)
+                }
+            except Exception as exc:
+                st.session_state.pop("result", None)
+                st.error(f"Prediction failed: {exc}")
+                traceback.print_exc()
 
 with right:
-    st.subheader("2 · Prediction")
+    st.subheader("3 · Prediction")
 
-    if run and image is not None:
-        try:
-            with st.spinner("Running inference…"):
-                predictions = model.predict(preprocess_image(image), verbose=0)[0]
-
-            scores = {c: float(p) for c, p in zip(CLASSES, predictions)}
-            ranked = sorted(scores.items(), key=lambda kv: kv[1], reverse=True)
-
-            best, confidence = ranked[0]
-            st.markdown(f"## {EMOJI[best]} {best.capitalize()} — {confidence * 100:.1f}%")
-
-            for name, value in ranked:
-                st.write(f"{EMOJI[name]} **{name.capitalize()}** — {value * 100:.1f}%")
-                st.progress(min(max(value, 0.0), 1.0))
-        except Exception as exc:
-            st.error(f"Prediction failed: {exc}")
-            traceback.print_exc()
+    result = st.session_state.get("result")
+    if not result:
+        st.info("Crop your image, then press **Predict emotion**.")
     else:
-        st.info("Choose an image, then press **Predict emotion**.")
+        ranked = sorted(result.items(), key=lambda kv: kv[1], reverse=True)
+        best, confidence = ranked[0]
+        st.markdown(f"## {EMOJI[best]} {best.capitalize()} — {confidence * 100:.1f}%")
+        st.divider()
+        for name, value in ranked:
+            st.write(f"{EMOJI[name]} **{name.capitalize()}** — {value * 100:.1f}%")
+            st.progress(min(max(value, 0.0), 1.0))
 
 st.divider()
 st.caption(
