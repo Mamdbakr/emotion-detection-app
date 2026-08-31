@@ -19,7 +19,7 @@ keep it.
 ## Features
 
 - **Upload** an image file, or **paste from the clipboard** (copy an image anywhere,
-  then click the paste button).
+  then click **Paste your picture here**).
 - **Interactive crop box** — drag to frame just the face before predicting. The model
   was trained on tightly cropped faces, so cropping is the single biggest factor in
   accuracy. A square (1:1) crop is the default because inference resizes to 380x380.

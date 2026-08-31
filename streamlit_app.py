@@ -117,12 +117,20 @@ left, right = st.columns(2)
 with left:
     st.subheader("1 · Choose an image")
 
+    # Widget keys carry a generation counter. Bumping it on Clear gives the
+    # uploader and paste button fresh identities, so they come back empty
+    # instead of immediately re-feeding the file they still hold.
+    gen = st.session_state.get("input_generation", 0)
+
     uploaded = st.file_uploader(
-        "Upload a face image", type=["jpg", "jpeg", "png", "webp", "bmp"]
+        "Upload a face image",
+        type=["jpg", "jpeg", "png", "webp", "bmp"],
+        key=f"uploader_{gen}",
     )
     st.caption("…or paste an image straight from your clipboard:")
     pasted = paste_image_button(
-        label="📋 Paste from clipboard  (Ctrl+V / Cmd+V to copy first)",
+        label="📋 Paste your picture here",
+        key=f"paste_{gen}",
         errors="ignore",
     )
 
@@ -173,8 +181,11 @@ with left:
             run = st.button("Predict emotion", type="primary", use_container_width=True)
         with c2:
             if st.button("Clear", use_container_width=True):
-                for k in ["source_image", "source_fp", "result"]:
+                # Drop the image, the crop box and the prediction, then retire the
+                # input widgets so the cleared file cannot come straight back.
+                for k in ["source_image", "source_fp", "result", "cropper"]:
                     st.session_state.pop(k, None)
+                st.session_state["input_generation"] = gen + 1
                 st.rerun()
 
         if run:
