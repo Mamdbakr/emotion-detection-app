@@ -91,7 +91,9 @@ def set_source(image):
     if st.session_state.get("source_fp") != fp:
         st.session_state["source_image"] = image.convert("RGB")
         st.session_state["source_fp"] = fp
+        # A different picture invalidates the old crop box and prediction.
         st.session_state.pop("result", None)
+        st.session_state.pop("cropper", None)
 
 
 st.title(f"{PROJECT_TITLE} 🎭")
@@ -134,14 +136,25 @@ with left:
         errors="ignore",
     )
 
+    # A paste always wins and always starts clean: the previous picture, its crop
+    # box and its prediction are dropped, and the uploader is retired so a file it
+    # still holds cannot overwrite the pasted image on the next rerun.
+    if pasted is not None and getattr(pasted, "image_data", None) is not None:
+        paste_fp = fingerprint(pasted.image_data)
+        if st.session_state.get("last_paste_fp") != paste_fp:
+            for k in ["source_image", "source_fp", "result", "cropper"]:
+                st.session_state.pop(k, None)
+            st.session_state["last_paste_fp"] = paste_fp
+            st.session_state["source_image"] = pasted.image_data.convert("RGB")
+            st.session_state["source_fp"] = paste_fp
+            st.session_state["input_generation"] = gen + 1
+            st.rerun()
+
     if uploaded is not None:
         try:
             set_source(Image.open(uploaded))
         except Exception as exc:
             st.error(f"Could not read that file: {exc}")
-
-    if pasted is not None and getattr(pasted, "image_data", None) is not None:
-        set_source(pasted.image_data)
 
     source_image = st.session_state.get("source_image")
 
@@ -183,7 +196,8 @@ with left:
             if st.button("Clear", use_container_width=True):
                 # Drop the image, the crop box and the prediction, then retire the
                 # input widgets so the cleared file cannot come straight back.
-                for k in ["source_image", "source_fp", "result", "cropper"]:
+                for k in ["source_image", "source_fp", "result", "cropper",
+                          "last_paste_fp"]:
                     st.session_state.pop(k, None)
                 st.session_state["input_generation"] = gen + 1
                 st.rerun()
