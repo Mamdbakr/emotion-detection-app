@@ -102,13 +102,7 @@ left, right = st.columns(2)
 
 with left:
     st.subheader("1 · Choose an image")
-    source = st.radio(
-        "Image source", ["Upload", "Camera"], horizontal=True, label_visibility="collapsed"
-    )
-    if source == "Upload":
-        picked = st.file_uploader("Upload a face image", type=["jpg", "jpeg", "png", "webp"])
-    else:
-        picked = st.camera_input("Take a photo")
+    picked = st.file_uploader("Upload a face image", type=["jpg", "jpeg", "png", "webp"])
 
     image = None
     if picked is not None:
